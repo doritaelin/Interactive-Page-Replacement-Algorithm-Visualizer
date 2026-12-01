@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Page Replacement Algorithm Visualizer</title>
+<style>
+:root{--bg:#f4f7fb;--panel:#fff;--ink:#172033;--muted:#64748b;--line:#dbe3ef;--blue:#2563eb;--blue2:#dbeafe;--green:#15803d;--greenbg:#dcfce7;--red:#b91c1c;--redbg:#fee2e2;--dark:#0f172a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:var(--ink)}
+header{background:linear-gradient(120deg,#172554,#1d4ed8);color:#fff;padding:28px 5%;}header h1{margin:0 0 8px;font-size:clamp(24px,4vw,36px)}header p{margin:0;color:#dbeafe}
+main{max-width:1180px;margin:24px auto;padding:0 18px 40px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 4px 14px #0f172a0a}
+h2{font-size:20px;margin:0 0 16px}h3{font-size:16px;margin:0 0 12px}
+.controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px;align-items:end}
+label{display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:7px}
+input,select{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:9px;font-size:15px;background:#fff;color:var(--ink)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+button{border:0;border-radius:9px;padding:10px 15px;font-weight:700;cursor:pointer;background:var(--blue);color:#fff}
+button.secondary{background:#e2e8f0;color:#1e293b}button.dark{background:#0f172a}button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
+.error{color:var(--red);font-size:13px;margin-top:10px;min-height:16px}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.metric{background:#f8fafc;border:1px solid var(--line);padding:14px;border-radius:11px}
+.metric small{display:block;color:var(--muted);margin-bottom:7px}.metric strong{font-size:25px}
+.frames{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.frame{min-width:85px;flex:1;border:1px solid var(--line);border-radius:10px;overflow:hidden;text-align:center;background:#fff}
+.frame b{display:block;background:#eaf0f8;padding:8px;font-size:12px;color:#475569}
+.frame span{display:grid;place-items:center;min-height:60px;font-size:23px;font-weight:700}
+.frame.empty span{color:#cbd5e1}.frame.changed{outline:2px solid var(--blue)}
+.status{display:inline-block;padding:6px 11px;border-radius:30px;font-weight:700;font-size:12px}
+.hit{background:var(--greenbg);color:var(--green)}.fault{background:var(--redbg);color:var(--red)}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+th,td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:center}th{background:#f1f5f9;color:#334155}
+tr.current{background:#eff6ff}td.hitcell{color:var(--green);font-weight:700}td.faultcell{color:var(--red);font-weight:700}
+.compare{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.compare article{border:1px solid var(--line);border-radius:11px;padding:14px}
+.compare article strong{font-size:19px}.compare p{margin:7px 0;color:var(--muted);font-size:13px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px}
+@media(max-width:760px){.controls{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.compare{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Interactive Page Replacement Algorithm Visualizer</h1>
+  <p>Operating Systems · FIFO · LRU · Optimal</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>1. Input Collection and Validation</h2>
+    <div class="controls">
+      <div><label for="reference">Page-reference string</label><input id="reference" value="7, 0, 1, 2, 0, 3, 0, 4" placeholder="Example: 7, 0, 1, 2, 0, 3"><div class="hint">Enter page numbers separated by commas or spaces.</div></div>
+      <div><label for="frameCount">Number of frames</label><input id="frameCount" type="number" min="1" max="10" value="3"></div>
+      <div><label for="algorithm">Algorithm</label><select id="algorithm"><option value="FIFO">FIFO</option><option value="LRU">LRU</option><option value="Optimal">Optimal</option></select></div>
+    </div>
+    <div class="actions"><button id="startBtn">Start simulation</button><button class="secondary" id="compareBtn">Compare all algorithms</button></div>
+    <div class="error" id="error" role="alert"></div>
+  </section>
+
+  <section class="panel">
+    <h2>2. Step-by-Step Visualization</h2>
+    <div class="summary">
+      <div class="metric"><small>Current step</small><strong id="stepMetric">0 / 0</strong></div>
+      <div class="metric"><small>Page hits</small><strong id="hitsMetric">0</strong></div>
+      <div class="metric"><small>Page faults</small><strong id="faultsMetric">0</strong></div>
+      <div class="metric"><small>Hit ratio</small><strong id="ratioMetric">0%</strong></div>
+    </div>
+    <h3 style="margin-top:20px">Memory frames</h3>
+    <div class="frames" id="frames"><div class="hint">Start a simulation to view frame contents.</div></div>
+    <div id="stepInfo" class="hint">Each step shows the requested page, whether it is a hit or fault, and the updated frame contents.</div>
+    <div class="actions">
+      <button id="prevBtn" class="secondary" disabled>← Previous</button>
+      <button id="nextBtn" disabled>Next step →</button>
+      <button id="playBtn" class="dark" disabled>▶ Play</button>
+      <button id="pauseBtn" class="secondary" disabled>Ⅱ Pause</button>
+      <button id="resetBtn" class="secondary" disabled>↺ Reset</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>3. Execution Table</h2>
+    <div class="table-wrap"><table><thead id="tableHead"><tr><th>Step</th><th>Page</th><th>Frames</th><th>Status</th></tr></thead><tbody id="tableBody"><tr><td colspan="4" class="hint">No simulation yet.</td></tr></tbody></table></div>
+  </section>
+
+  <section class="panel" id="comparisonPanel" hidden>
+    <h2>4. Algorithm Performance Comparison</h2>
+    <div class="compare" id="comparison"></div>
+    <p class="hint">The same reference string and frame count are used for all three algorithms. A lower page-fault count indicates fewer page replacements/misses for this input.</p>
+  </section>
+  <footer>Interactive learning model · Page replacement simulation</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let simulation = null, currentStep = 0, timer = null, lastInput = null;
+
+function parseInput(){
+  const raw = $('reference').value.trim();
+  const tokens = raw.split(/[,\s]+/).filter(Boolean);
+  if(!tokens.length) throw new Error('Enter at least one page number.');
+  if(tokens.some(x => !/^\d+$/.test(x))) throw new Error('Use non-negative whole numbers only, separated by commas or spaces.');
+  const refs = tokens.map(Number);
+  const size = Number($('frameCount').value);
+  if(!Number.isInteger(size) || size < 1 || size > 10) throw new Error('Frame count must be a whole number from 1 to 10.');
+  return {refs,size};
+}
+
+function simulate(refs,size,algorithm){
+  const frames = Array(size).fill(null), steps=[];
+  let hits=0, faults=0, fifoPointer=0;
+  const lastUsed = new Map();
+  for(let index=0; index<refs.length; index++){
+    const page=refs[index], before=[...frames], existing=frames.indexOf(page);
+    let status, replaced=null;
+    if(existing !== -1){
+      hits++; status='Hit';
+    } else {
+      faults++; status='Fault';
+      const empty=frames.indexOf(null);
+      if(empty !== -1) frames[empty]=page;
+      else {
+        let victimIndex=0;
+        if(algorithm==='FIFO'){
+          victimIndex=fifoPointer;
+          fifoPointer=(fifoPointer+1)%size;
+        } else if(algorithm==='LRU'){
+          let oldest=Infinity;
+          frames.forEach((value,i)=>{const used=lastUsed.get(value) ?? -1;if(used<oldest){oldest=used;victimIndex=i;}});
+        } else {
+          let farthest=-1;
+          frames.forEach((value,i)=>{
+            const next=refs.indexOf(value,index+1);
+            const distance=next===-1?Infinity:next;
+            if(distance>farthest){farthest=distance;victimIndex=i;}
+          });
+        }
+        replaced=frames[victimIndex]; frames[victimIndex]=page;
+      }
+    }
+    lastUsed.set(page,index);
+    steps.push({index,page,frames:[...frames],before,status,replaced,hits,faults});
+  }
+  return {algorithm,steps,hits,faults,ratio:refs.length?hits/refs.length*100:0};
+}
+
+function setError(message=''){ $('error').textContent=message; }
+function stopPlayback(){if(timer){clearInterval(timer);timer=null;} $('playBtn').disabled=!simulation || currentStep>=simulation.steps.length; $('pauseBtn').disabled=!timer;}
+function render(){
+  if(!simulation) return;
+  const total=simulation.steps.length, s=currentStep?simulation.steps[currentStep-1]:null;
+  $('stepMetric').textContent=`${currentStep} / ${total}`;
+  $('hitsMetric').textContent=s?s.hits:0;
+  $('faultsMetric').textContent=s?s.faults:0;
+  $('ratioMetric').textContent=(s?(s.hits/currentStep*100):0).toFixed(1)+'%';
+  $('frames').innerHTML='';
+  const frameValues=s?s.frames:Array(lastInput.size).fill(null);
+  frameValues.forEach((value,i)=>{
+    const div=document.createElement('div'); div.className='frame'+(value===null?' empty':'')+(s&&s.before[i]!==value?' changed':'');
+    div.innerHTML=`<b>Frame ${i+1}</b><span>${value===null?'—':value}</span>`; $('frames').appendChild(div);
+  });
+  $('stepInfo').innerHTML=s
+    ? `Step ${currentStep}: requested page <b>${s.page}</b> — <span class="status ${s.status.toLowerCase()}">${s.status.toUpperCase()}</span>${s.status==='Fault'?(s.replaced!==null?` · Replaced page ${s.replaced}`:' · Empty frame used'):''}`
+    : 'Simulation ready. Select Next step or Play to begin.';
+  $('prevBtn').disabled=currentStep===0;
+  $('nextBtn').disabled=currentStep===total;
+  $('resetBtn').disabled=currentStep===0;
+  $('playBtn').disabled=currentStep===total;
+  $('pauseBtn').disabled=!timer;
+  renderTable();
+}
+function renderTable(){
+  const body=$('tableBody'), steps=simulation.steps;
+  body.innerHTML='';
+  if(!steps.length){body.innerHTML='<tr><td colspan="4">No steps.</td></tr>';return;}
+  steps.forEach((s,i)=>{
+    const tr=document.createElement('tr'); if(i===currentStep-1)tr.className='current';
+    const frames=s.frames.map(v=>v===null?'—':v).join(' | ');
+    tr.innerHTML=`<td>${i+1}</td><td>${s.page}</td><td>${frames}</td><td class="${s.status==='Hit'?'hitcell':'faultcell'}">${s.status}</td>`;
+    body.appendChild(tr);
+  });
+}
+function start(){
+  stopPlayback(); setError('');
+  try{
+    const {refs,size}=parseInput(); lastInput={refs,size};
+    simulation=simulate(refs,size,$('algorithm').value); currentStep=0;
+    $('comparisonPanel').hidden=true; render();
+    $('resetBtn').disabled=false;
+  }catch(e){setError(e.message);}
+}
+$('startBtn').addEventListener('click',start);
+$('nextBtn').addEventListener('click',()=>{stopPlayback();if(simulation&&currentStep<simulation.steps.length){currentStep++;render();}});
+$('prevBtn').addEventListener('click',()=>{stopPlayback();if(currentStep>0){currentStep--;render();}});
+$('resetBtn').addEventListener('click',()=>{stopPlayback();currentStep=0;render();});
+$('playBtn').addEventListener('click',()=>{
+  if(!simulation||timer)return;
+  if(currentStep>=simulation.steps.length)currentStep=0;
+  timer=setInterval(()=>{if(currentStep<simulation.steps.length){currentStep++;render();}if(currentStep>=simulation.steps.length)stopPlayback();},850);
+  render();
+});
+$('pauseBtn').addEventListener('click',()=>{stopPlayback();render();});
+$('compareBtn').addEventListener('click',()=>{
+  setError('');
+  try{
+    stopPlayback(); const {refs,size}=parseInput(); lastInput={refs,size};
+    const results=['FIFO','LRU','Optimal'].map(a=>simulate(refs,size,a));
+    $('comparison').innerHTML=results.map(r=>`<article><h3>${r.algorithm}</h3><strong>${r.faults} faults</strong><p>${r.hits} hits · ${r.ratio.toFixed(1)}% hit ratio</p></article>`).join('');
+    $('comparisonPanel').hidden=false;
+    simulation=simulate(refs,size,$('algorithm').value);currentStep=simulation.steps.length;render();
+  }catch(e){setError(e.message);}
+});
+</script>
+</body>
+</html>
